@@ -47,7 +47,9 @@ def _board():
     rc.regs = []
     rc.add(9447194, 252.78, 1793970024, 99, "gani")
     rc.add(9471098, 85.94, 1794256920, 78, "waw")
-    watch = types.SimpleNamespace(facts={"cost": 163.9, "subnets": 128, "limit": 128, "prune": 26}, announced={},
+    async def tidy(starts=None):
+        return None
+    watch = types.SimpleNamespace(tidy=tidy, facts={"cost": 163.9, "subnets": 128, "limit": 128, "prune": 26}, announced={},
                                   swaps={"5Own26": {"exec": 9458406, "nets": [26], "notified": True},
                                          "5OwnX": {"exec": HEAD + 7200, "nets": [26], "notified": False}})
     return AnnouncedBoard(Hook(), watch, Meta(), rc, lambda: HEAD, Path(d) / "b.json")

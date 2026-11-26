@@ -408,6 +408,33 @@ def test_a_subnet_registered_straight_into_a_free_slot_gets_its_price_from_the_c
     assert w.regcost.last().netuid == 129
 
 
+def test_announced_cards_whose_wait_is_over_are_closed_from_the_chains_state():
+    # 26 Nov: SN84's queued card stayed open 6 days after SN84 came in — the board checks every card every minute now
+    class Hook:
+        def __init__(self):
+            self.edits = []
+
+        def edit_later(self, msg_id, payload, files=None):
+            self.edits.append((msg_id, payload["embeds"][0]["fields"][-1]["value"]))
+
+    def card(title, block):
+        return {"id": title, "payload": {"embeds": [{"title": title, "fields": [], "footer": {"text": f"Subnet lifecycle · block #{block}"}}]}}
+    w, meta = watch({0: sub(0, "root"), 84: sub(84, "ansuz", owner=NEW_OWNER, reg=9546723), 78: sub(78, "waw", reg=9471124),
+                     26: sub(26, "alchemy", owner="5NewOwner26"), 57: sub(57, "gaia", owner=OLD_OWNER)})
+    w.dry_run, w.announced_discord = False, Hook()
+    w._swaps_synced, w.swaps = time.time(), {}
+    w.announced = {f"queued:{NEW_OWNER}": card("q84", 9546698), "start:78": card("s78", 9471124),
+                   "start:99": card("s99", 9447220), "swap:5Old26:26": card("w26", 9420000),
+                   f"swap:{OLD_OWNER}:57": card("w57", 9500000)}
+    asyncio.run(w.tidy({78: 9480001}))
+    got = dict(w.announced_discord.edits)
+    assert "registered as SN84 ansuz" in got["q84"] and "start call made" in got["s78"]
+    assert "Never started" in got["s99"]                                   # SN99 no longer exists
+    assert "swapped to" in got["w26"]                                      # SN26's owner is another wallet now
+    assert "announcement is gone" in got["w57"]                            # same owner, no announcement on chain
+    assert w.announced == {}
+
+
 def test_the_chain_reads_the_catch_up_and_the_board_use_really_run_on_the_worker():
     # 10 Nov: Meta.block_hash called self.run (no such thing) — the restart catch-up failed on every block, silently
     from snmon.meta import Meta, _Worker

@@ -23,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
+import re
 import logging
 import time
 from datetime import datetime, timezone
@@ -747,6 +748,40 @@ class SubnetWatch:
                                      "A new, quiet wallet bought with money straight from an exchange / bridge. It may be the "
                                      "owner buying back — nothing on chain ties it to the owner's wallet. Not traded.",
                                      fields, BLUE, block), ("buy",))
+
+    async def tidy(self, starts: dict[int, int | None] | None = None) -> None:
+        """Close the "only announced" cards whose wait is over, by the chain's state — not only by the events (26 Nov:
+        SN84's queued card stayed open for 6 days after SN84 came in). Run with the live board every minute; `starts`:
+        netuid → first emission block (None: no start call yet)."""
+        subnets = self.meta.subnets
+        for key in list(self.announced):
+            kind, _, rest = key.partition(":")
+            if kind == "start":
+                n = int(rest)
+                if n not in subnets:
+                    await self._done(key, f"❌ **Never started** — the subnet was removed {now_t()}", ok=False)
+                elif starts and starts.get(n):
+                    await self._done(key, f"✅ **Done** — start call made, emissions from block #{starts[n]}")
+            elif kind == "queued":
+                footer = (self.announced[key]["payload"]["embeds"][0].get("footer") or {}).get("text", "")
+                m = re.search(r"block #(\d+)", footer)
+                at = int(m.group(1)) if m else 0
+                came = sorted((i.registered_at, n, i.name) for n, i in subnets.items()
+                              if n and i.owner == rest and i.registered_at >= at)
+                if came:
+                    _, n, name = came[0]
+                    await self._done(key, f"✅ **Done** — registered as SN{n} {name}".rstrip())
+            elif kind in ("swap", "due"):
+                owner, _, n = rest.rpartition(":")
+                info = subnets.get(int(n)) if n.isdigit() else None
+                if info is None:
+                    await self._done(key, f"❌ **No longer pending** — the subnet was removed", ok=False)
+                elif info.owner and info.owner != owner:
+                    await self._done(key, f"✅ **Done** — swapped to {acct(info.owner)}")
+                elif self._swaps_synced and owner not in self.swaps:
+                    await self._done(key, "❌ **Not happening** — the announcement is gone from the chain", ok=False)
+            elif kind == "dissolve" and rest.isdigit() and int(rest) not in subnets:
+                await self._done(key, "✅ **Done** — the subnet was dissolved")
 
     def _reg_of(self, n: int, name: str, registered_at: int):
         """The registration a new subnet came from (queued ≤ 2 h before it), named after it."""

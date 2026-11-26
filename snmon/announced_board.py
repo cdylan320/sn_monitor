@@ -99,6 +99,10 @@ class AnnouncedBoard:
             self._starts = await asyncio.wait_for(self.meta.first_emission(recent), 20) if recent else {}
         except Exception as e:
             log.debug("start calls unreadable: %s", e)
+        try:
+            await self.watch.tidy(self._starts)     # cards whose wait is over by the chain's state → ✅ / ❌
+        except Exception:
+            log.exception("closing the finished announced cards failed")
         embed = self.embed(head, facts)
         key = (len(self.rc.regs), self.rc.last().block if self.rc.last() else 0)
         files = None
