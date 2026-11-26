@@ -79,9 +79,20 @@ class AnnouncedBoard:
         head = self.head()
         if not head:
             return
-        facts = self.watch.facts or {}
-        if facts.get("cost"):
-            self.rc.calibrate(head, float(facts["cost"]))
+        facts = dict(self.watch.facts or {})
+        # the chain's registration state, read at one block: the last registration (queued or direct), the interval,
+        # the rate limit — and its own price, shown as "Price now" (26 Nov: guessing from the price went wrong)
+        try:
+            st = await asyncio.wait_for(self.meta.registration_state(), 20)
+            if self.rc.sync(st):
+                self.rc.name_all(self.meta.subnets)
+            facts["cost"], head = st["cost"], int(st["head"])
+            if self.rc.cost_at(head) is not None and abs(self.rc.cost_at(head) - st["cost"]) > 0.05 and not self._warned:
+                log.warning("registration price: the chain says %.4f τ, the formula %.4f τ — subtensor's lock cost changed?",
+                            st["cost"], self.rc.cost_at(head))
+                self._warned = True
+        except Exception as e:
+            log.debug("registration state unreadable: %s", e)
         recent = [n for n, i in self.meta.subnets.items() if n and i.registered_at and head - i.registered_at
                   <= START_DAYS * 86400 / BLOCK_SECONDS]
         try:
@@ -110,15 +121,7 @@ class AnnouncedBoard:
 
     def embed(self, head: int, facts: dict) -> dict:
         lines = ["**🏷️ Subnet registration**"]
-        cost = self.rc.cost_at(head)
-        live = float(facts["cost"]) if facts.get("cost") else None
-        if live and (cost is None or abs(cost - live) > max(0.5, live * 0.02)):
-            # the chain's own price wins: the rule may have changed (a runtime upgrade) — the chart is then off, say so
-            if cost is not None and not self._warned:
-                log.warning("registration price: the chain says %.2f τ, the formula %.2f τ — subtensor's lock cost changed?",
-                            live, cost)
-                self._warned = True
-            cost = live
+        cost = float(facts["cost"]) if facts.get("cost") else self.rc.cost_at(head)   # the chain's own price first
         last = self.rc.last()
         if cost is not None:
             rate = (last.tao / self.rc.interval_at(head) * 3600 / BLOCK_SECONDS) if last else 0
@@ -129,7 +132,7 @@ class AnnouncedBoard:
         nxt = self.rc.next_allowed()
         if nxt and nxt > head:
             lines.append(f"Next registration allowed <t:{ts_of(head, nxt)}:R> (one every "
-                         f"{self.rc.rate_limit * BLOCK_SECONDS / 86400:g} days)")
+                         f"{self.rc.rate_limit * BLOCK_SECONDS / 86400:g} days for the whole network)")
         elif nxt:
             lines.append("Next registration: **allowed now**")
         regs = self.rc.regs[-3:][::-1]

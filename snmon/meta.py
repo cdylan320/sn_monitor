@@ -241,6 +241,26 @@ class Meta:
     def refresh(self, block_hash: str | None = None):
         return self._w.run(self._refresh(block_hash))
 
+    def registration_state(self):
+        """The chain's registration state at the head, all read at one block (on the worker thread)."""
+        return self._w.run(self._registration_state())
+
+    async def _registration_state(self) -> dict:
+        from .regcost import chain_interval
+        sub = await self._substrate()
+        head = (await sub.get_block_header())["header"]["number"]
+        h = await sub.get_block_hash(head)
+
+        async def q(item, params=None):
+            r = await sub.query("SubtensorModule", item, params or [], block_hash=h)
+            return getattr(r, "value", r)
+        cost = await sub.runtime_call("SubnetRegistrationRuntimeApi", "get_network_registration_cost", block_hash=h)
+        return {"head": head, "last_block": int(await q("LastRateLimitedBlock", ["NetworkLastRegistered"]) or 0),
+                "last_lock": int(await q("NetworkLastLockCost") or 0),
+                "interval": chain_interval(int(await q("NetworkLockReductionInterval") or 0), int(await q("TotalIssuance") or 0)),
+                "rate_limit": int(await q("NetworkRateLimit") or 0), "min_lock": int(await q("NetworkMinLockCost") or 0),
+                "cost": int(getattr(cost, "value", cost) or 0) / 1e9}
+
     def first_emission(self, netuids: list[int]):
         """{netuid: the block its emissions start, or None — no start call yet}, on the worker thread."""
         return self._w.run(self._first_emission(netuids))

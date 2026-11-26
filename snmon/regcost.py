@@ -15,6 +15,7 @@ import asyncio
 import io
 import json
 import math
+import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -23,6 +24,20 @@ from PIL import Image, ImageDraw
 from .chart import BG, GRID, TEXT, TEXT_HI, UP, _font
 
 BLOCK_S = 12
+
+
+def block_emission(issuance_rao: int) -> float:
+    """subtensor get_block_emission_for_issuance (rao a block): 1 τ / 2^floor(log2(1 / (1 − issuance / 21M τ))) — it
+    halves at each halving and nothing else moves it. (The `BlockEmission` storage item is not it: it read 1 τ on 26 Nov.)"""
+    x = issuance_rao / (2 * 10_500_000_000_000_000)
+    if x >= 1:
+        return 0.0
+    return 1_000_000_000 / 2 ** math.floor(math.log2(1 / (1 - x)))
+
+
+def chain_interval(reduction_interval: int, issuance_rao: int) -> int:
+    """get_lock_reduction_interval: NetworkLockReductionInterval × the block emission in τ (28,800 × 0.5 = 14,400)."""
+    return int(reduction_interval * block_emission(issuance_rao) / 1e9)
 HALVING_BLOCK = 9471021   # the reduction interval went 28,800 → 14,400 (found on chain, 10 Nov)
 AMBER = (245, 158, 11)
 VIOLET = (167, 139, 250)
@@ -94,18 +109,39 @@ class RegCost:
             return None
         return max(self.min_lock, 2 * r.tao - r.tao / self.interval_at(block) * (block - r.block))
 
-    def calibrate(self, head: int, cost_now: float) -> None:
-        """Check the interval with the live cost (2L − cost = L / I × (head − B)); a new one (a halving) is kept from now."""
-        r = self.last(head + 1)
-        if r is None or head - r.block < 300 or cost_now <= self.min_lock + 0.01:
-            return
-        fall = 2 * r.tao - cost_now
-        if fall > 0:
-            i = round(r.tao * (head - r.block) / fall / 100) * 100
-            cur = self.interval_at(head)
-            if 1000 <= i <= 200000 and abs(i - cur) > cur * 0.05:
-                self.intervals.append([head, i])
-                self.save()
+    def sync(self, st: dict, now: float | None = None) -> bool:
+        """The chain's own registration state (Meta.registration_state, read at one block every minute): a registration
+        not known yet is added — queued or direct (26 Nov: SN129 registered straight into a new 129th slot, no queue event,
+        so it was never recorded) — and a new interval (a halving) is kept from that block. → anything changed."""
+        changed = False
+        head = int(st["head"])
+        if st.get("interval") and int(st["interval"]) != self.interval_at(head):
+            self.intervals.append([head, int(st["interval"])])
+            changed = True
+        b, lock = int(st.get("last_block") or 0), int(st.get("last_lock") or 0) / 1e9
+        last = self.last()
+        if b and lock and (last is None or b > last.block):
+            self.add(b, lock, (now or time.time()) - (head - b) * BLOCK_S)
+            changed = True
+        for key, attr, scale in (("rate_limit", "rate_limit", 1), ("min_lock", "min_lock", 1e9)):
+            if st.get(key):
+                v = st[key] / scale if scale != 1 else int(st[key])
+                if v != getattr(self, attr):
+                    setattr(self, attr, v)
+                    changed = True
+        if changed:
+            self.save()
+        return changed
+
+    def name_all(self, subnets: dict) -> None:
+        """Each registration not named yet gets the subnet that came in from it (≤ 2 h later)."""
+        for r in self.regs:
+            if r.netuid is None:
+                hit = [(i.registered_at, n, i.name) for n, i in subnets.items()
+                       if n and i.registered_at and 0 <= i.registered_at - r.block <= 600]
+                if hit:
+                    _, r.netuid, r.name = min(hit)
+                    self.save()
 
     def floor_block(self) -> int | None:
         """When the price reaches the minimum if no one registers."""

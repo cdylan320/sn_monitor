@@ -389,6 +389,25 @@ def test_a_registration_card_shows_what_it_paid_next_to_the_last_one_and_announc
     asyncio.run(go())
 
 
+def test_a_subnet_registered_straight_into_a_free_slot_gets_its_price_from_the_chain():
+    # 26 Nov: SN129 Microtensor registered at #9588339 into a new 129th slot — no queued event, so its card had no price
+    from snmon.regcost import RegCost
+    w, meta = watch({0: sub(0, "root")})
+    w.regcost = RegCost(Path(tempfile.mkdtemp()) / "r.json")
+    w.regcost.regs = []
+    w.regcost.add(9568298, 262.28, 1794476220, 7, "subvortex")
+
+    async def registration_state():
+        return {"head": 9588340, "last_block": 9588339, "last_lock": 159_534_847_885, "interval": 14400,
+                "rate_limit": 10800, "min_lock": 1_000_000_000, "cost": 319.07}
+    meta.registration_state = registration_state
+    meta.next = {0: sub(0, "root"), 129: sub(129, "va", owner=NEW_OWNER, reg=9588339)}
+    asyncio.run(w.on_events(9588339, [("NetworkAdded", (129, 1))]))
+    f = {x["name"]: x["value"] for x in w.sent[-1]["embeds"][0]["fields"]}
+    assert f["Registration price"] == "last one **262.28 τ** (SN7 subvortex, <t:1794476220:d>) → this one **159.53 τ** (-39%)"
+    assert w.regcost.last().netuid == 129
+
+
 def test_the_chain_reads_the_catch_up_and_the_board_use_really_run_on_the_worker():
     # 10 Nov: Meta.block_hash called self.run (no such thing) — the restart catch-up failed on every block, silently
     from snmon.meta import Meta, _Worker

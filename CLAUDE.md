@@ -63,6 +63,11 @@ another host, the bots' `NEWS_FEED_URL` must be changed** (same token).
   one Y τ". The price (`snmon/regcost.py`, from subtensor's `get_network_lock_cost`): 2 × last lock − last lock / I ×
   blocks since; I = 28,800 × block emission — the halving at #9471021 (9 Nov) made it 14,400: the price fell ~296 → ~87 τ
   in one block, SN78 registered 77 blocks later for 85.94 τ. History seeded from chain (`regcost.seed`, data/regcost.json).
+  26 Nov fix: the board READS the chain's state every minute (`Meta.registration_state` → `RegCost.sync`): last
+  registration (NetworkLastLockCost + LastRateLimitedBlock[NetworkLastRegistered] — catches DIRECT registrations into a
+  free slot, which have no queued event: SN129 at #9588339 was missed), the interval from TotalIssuance exactly as
+  `calculate_block_emission` (NOT the `BlockEmission` item, which says 1 τ), NetworkRateLimit (10,800 = 1.5 days now).
+  Never infer the interval from the price (that added 91 bogus "halvings" in 4 days).
   Chain reads on the Meta worker thread, the chart in a thread (~0.2 s, every 5 min): the news path is not touched.
   `Meta` methods must go through `self._w.run` (10 Nov: `block_hash` used `self.run` — the restart catch-up had failed
   silently since 6 Nov).

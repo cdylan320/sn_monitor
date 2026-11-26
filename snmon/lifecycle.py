@@ -280,6 +280,16 @@ class SubnetWatch:
                 fields.append({"name": "Registered", "value": f"block #{info.registered_at}", "inline": True})
         fields += self._market(n, info) + self._slots()
         reg = self._reg_of(n, name, info.registered_at) if info and info.registered_at else None
+        if reg is None and self.regcost is not None and info and info.registered_at and hasattr(self.meta, "registration_state"):
+            # registered straight into a free slot — no queued event (26 Nov: SN129 into a new 129th slot): the chain's
+            # last registration is this one
+            try:
+                st = await asyncio.wait_for(self.meta.registration_state(), 10)
+                if 0 <= info.registered_at - int(st["last_block"]) <= 600:
+                    self.regcost.sync(st)
+                    reg = self._reg_of(n, name, info.registered_at)
+            except Exception as e:
+                log.debug("registration state unreadable: %s", e)
         if reg is not None:
             fields.append(self._reg_price(reg))
         fields.append({"name": "Start call", "value": "⏳ **pending** — emissions (and trading volume) start when the owner "

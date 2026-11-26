@@ -3,3 +3,6 @@
 __pycache__/
 data/
 github_token.txt
+# any copy of .env holds the secrets (26 Nov: .env.bak-before-sn24 was nearly pushed — GitHub blocked it)
+.env.*
+!.env.example
