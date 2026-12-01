@@ -29,7 +29,8 @@ DEFAULT_MODEL = {"openrouter": "openai/gpt-6.1-sol", "anthropic": "claude-opus-5
 # call too much important. 29 Oct, with the strict instructions, 56 posts × 2: mercury-3 0.5 s (p90 0.7 s), luna 1.4 s
 # (p90 1.9 s), claude-haiku-5.5 0.9 s (p90 1.7 s) — each called 1 of the 13 old false alarms important, all 11 real news
 # (mercury once missed SN25's deal: the main model catches it). SN105's Zapier post waited 2.1 s for luna.
-FAST_MODEL = "inception/mercury-3"
+# 1 Dec: mercury-3 left OpenRouter; gemini-3.1-flash-lite: 13/13 real news, 0 of 14 look-alikes, 0.6-0.8 s (see .env.example).
+FAST_MODEL = "google/gemini-3.1-flash-lite"
 
 CATEGORIES = ["launch", "progress", "funding", "revenue", "partnership", "listing", "tokenomics", "pivot", "other", "none"]
 

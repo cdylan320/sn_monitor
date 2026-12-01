@@ -99,8 +99,8 @@ another host, the bots' `NEWS_FEED_URL` must be changed** (same token).
 - Discord: a user account's token (`NEWS_DISCORD_TOKEN`, now vic_x.; the first one was removed from the server on 21 Oct).
   Every DM of that account (new / edited / deleted, reactions, files) is kept in `data/dms.jsonl` + `data/dm_files/`
   (`snmon/dmlog.py`, read with `./dms.sh`; private, never pushed). 6 Nov: a DM was sent and deleted, nothing kept it.
-- Every post is judged before it goes to the bots (`snmon/judge.py`): gpt-6.1-sol ×2 raced + inception/mercury-3 (luna
-  until 29 Oct), whose "important" goes out at once (the user wants the speed; strict wording: 1 of 13 old false
+- Every post is judged before it goes to the bots (`snmon/judge.py`): gpt-6.1-sol ×2 raced + google/gemini-3.1-flash-lite (mercury-3
+  until 1 Dec — it left OpenRouter; luna until 29 Oct), whose "important" goes out at once (the user wants the speed; strict wording: 1 of 13 old false
   positives important, 11/11 real news, 0.5 s). STRICT since 24 Oct (user: "really important news only"): a launch live now, funding,
   revenue / named customer, a well-known partner, a new deal with another subnet (SN25's competition on SN1 Apex, 28 Oct), a major listing, buyback / burn / emission cut, a sale, a BIG update of the subnet's flagship product with numbers that beat the best (self-reported counts, release may follow: SN38 ChronoLLM-16B, 4 Nov); the subnet itself changing course (new direction / new IM, details may come later: SN11 TrajectoryRL, 5 Nov — not a tweak of the current IM);
   NOT ads for existing products, usage figures, a subnet's own competition rounds / results, testnet, "coming soon", uploads. const is never left to the AI: everything he writes in a subnet's Discord channel (by his
